@@ -19,10 +19,16 @@ This is a research prototype exploring one possible answer: an **append-only mem
 policy where every claim carries its provenance, and a disagreement between agents
 produces a linked competing claim rather than a silent overwrite**.
 
-> **Status: prototype.** Small corpus, in-memory graph, two agents, no quantitative
-> evaluation. The [Limitations](#limitations) section is the most important part of
-> this document. This implements a design stance that others in the field are also
-> exploring; it does not claim a new architecture.
+> **Status: prototype, mechanically complete, not yet exercised against a live model.**
+> 30-document corpus, in-memory graph handed between CLI stages via a flat JSON
+> snapshot, two agents. Every pipeline stage (ingest, verify, query, conflicts) is
+> built and unit-tested, and the orchestration logic — entity resolution, append-only
+> storage, cross-document conflict detection, n-hop traversal — has been verified
+> end-to-end using scripted stand-ins for the two agents. No live API call has yet
+> succeeded against this project's account, so actual extraction and verification
+> quality on real model output is untested. The [Limitations](#limitations) section is
+> the most important part of this document. This implements a design stance that
+> others in the field are also exploring; it does not claim a new architecture.
 
 ---
 
@@ -198,11 +204,22 @@ CONTESTED  Acme Corp --[acquired]--> Bellweather Ltd
   → both retained; no resolution applied
 ```
 
-**No API key?** Replay pre-generated agent outputs and see the full pipeline:
+**No API key?** Both stages support `--offline`, replaying cached agent
+responses from `data/offline/` instead of calling the API:
 
 ```bash
 python -m cm.ingest data/corpus/ --offline
+python -m cm.verify --offline
+python -m cm.conflicts
 ```
+
+`cm.query` and `cm.conflicts` never call an agent, so they need no flag
+either way. **Note:** this only replays responses a prior *live* run has
+already cached. `data/offline/` currently ships empty — no live run against
+this project's account has succeeded yet (see Limitations) — so right now
+`--offline` runs cleanly but skips every document rather than demonstrating
+the pipeline. Once a live run succeeds and populates the cache, this becomes
+a genuine no-API-key path.
 
 ---
 
@@ -223,8 +240,9 @@ contested-memory/
 ├── docs/
 │   └── design.md       design document: model, policy, open questions
 ├── data/
-│   ├── corpus/         ~30 short documents, two deliberate contradictions
-│   └── offline/        pre-generated outputs for the no-API-key path
+│   ├── corpus/         30 short documents, two deliberate contradictions
+│   ├── offline/        pre-generated outputs for the no-API-key path (currently empty)
+│   └── graph.json      claim snapshot handed between CLI stages (generated, git-ignored)
 ├── tests/
 ├── requirements.txt
 ├── .env.example
@@ -237,18 +255,41 @@ contested-memory/
 
 Named plainly, because at this stage the gaps matter more than the features.
 
+- **Never yet run against a live model.** No API call against this project's account
+  has succeeded (a persistent billing block), so extraction and verification have only
+  been exercised through unit tests with scripted, deterministic stand-ins for the two
+  agents. Whether the extractor actually avoids inference in practice, and whether the
+  verifier's rulings are sound, is unverified on real model output. Currently the
+  largest gap — everything below is downstream of it.
 - **No quantitative evaluation.** There is no labelled dataset of known-contradictory
-  documents here, so precision and recall of conflict detection are unmeasured. This is
-  the largest gap.
+  documents here, so precision and recall of conflict detection are unmeasured.
+- **`--offline` currently has nothing to replay.** The replay mechanism itself is built
+  and unit-tested, but `data/offline/` ships empty as a consequence of the point above,
+  so `--offline` runs cleanly but silently skips every document rather than
+  demonstrating the pipeline.
+- **Downstream commands are silent on empty state.** `cm.verify`, `cm.query`, and
+  `cm.conflicts` all exit 0 and print plausible-looking output — "no contested claims",
+  "no matching entity found" — whether the graph is genuinely conflict-free or was
+  never ingested at all. There is no distinction between "checked, found nothing" and
+  "nothing to check."
 - **Entity resolution is exact-match plus a small alias list.** "IBM" and "International
   Business Machines" unify only if declared. Real coreference resolution is out of scope.
-- **No scale story.** Tested on ~30 documents, in memory. Nothing here says anything
+- **The `Entity` model is not actually used as stored state.** `subject_id` and `object`
+  are canonical label strings resolved through the alias table at ingest time; no
+  separate entity registry exists in the graph.
+- **No scale story.** Tested on 30 documents, in memory. Nothing here says anything
   about 30,000.
+- **`cm.verify` has no relevance pre-filter.** Every asserted claim is compared against
+  *every* earlier claim sharing its subject, regardless of topic, deliberately, to avoid
+  a cheap heuristic silently missing a real contradiction. The pairwise cost at larger
+  corpus sizes is untested.
 - **Two agents, not many.** One writer, one checker. Competing extractors, consensus
   protocols and domain-specialised agents are untested.
 - **Verifier and extractor share a model family.** Correlated failure modes are likely
   and unmeasured; a cross-model verifier would be the better design.
-- **No persistence.** The graph lives in memory for the session.
+- **No real persistence.** The graph is handed between CLI invocations as a flat JSON
+  snapshot (`data/graph.json`), not stored in a database — no query engine, indexing,
+  or concurrent-write support.
 - **Conflict detection is binary.** "Revenue was $4.2m" versus "$4.19m" is treated the
   same as "the deal closed" versus "the deal collapsed."
 

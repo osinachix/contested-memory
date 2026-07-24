@@ -1,0 +1,3 @@
+Solace Data announced the completion of its acquisition of Numeris Analytics, a smaller analytics firm specializing in retail forecasting, extending Solace Data's product offering into a new industry vertical. The deal closed in May, about two months after it was first announced.
+
+Chief executive Derek Faison said Numeris Analytics' forecasting technology would be integrated into Solace Data's core platform over the coming months. Numeris Analytics' roughly twenty employees are expected to join Solace Data's product engineering team, in what is Solace Data's second acquisition since its founding.
