@@ -6,7 +6,7 @@ graph. Returns nothing from the class itself; `append` returns the id of the
 claim it just wrote.
 
 `MemoryGraph` has exactly one mutating method: `append`. There is no update,
-delete, or set_status — a correction is a new claim with `contests_id`
+delete, or set_status -- a correction is a new claim with `contests_id`
 pointing at the one it disputes, and both remain in the log, in order,
 forever. See the append-only policy in CLAUDE.md.
 """

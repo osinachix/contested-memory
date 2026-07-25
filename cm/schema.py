@@ -2,8 +2,8 @@
 
 Defines the two node types the rest of the system builds on: `Entity`, a named
 thing claims can refer to, and `Claim`, a single (subject, predicate, object)
-triple with mandatory provenance and a verification status. Takes nothing —
-these are pure data models. Returns nothing — instantiate them directly.
+triple with mandatory provenance and a verification status. Takes nothing --
+these are pure data models. Returns nothing -- instantiate them directly.
 
 `Claim` is frozen: once constructed, a claim cannot be edited in place. A
 correction is a new `Claim` with `contests_id` pointing at the one it disputes;
@@ -34,7 +34,7 @@ class Claim(BaseModel):
     """One (subject, predicate, object) triple with provenance and a status.
 
     Immutable once created. Every claim must cite the exact document and span
-    it was drawn from — a claim without a real, verbatim source span is
+    it was drawn from -- a claim without a real, verbatim source span is
     invalid and must be rejected at construction time, not repaired.
     """
 

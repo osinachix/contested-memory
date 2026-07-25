@@ -1,7 +1,7 @@
 """Extractor agent: document text in, asserted (subject, predicate, object)
 triples out.
 
-Takes a document id and its full text. Returns a list of `ExtractedClaim` —
+Takes a document id and its full text. Returns a list of `ExtractedClaim` --
 one per relation the document explicitly and directly states, each carrying
 the exact verbatim span it was drawn from. Emits nothing where a relation is
 not stated: absence in the source is a finding, not a gap to fill.

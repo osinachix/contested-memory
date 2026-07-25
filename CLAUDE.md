@@ -1,4 +1,4 @@
-# Agent Instructions — Contested Memory
+# Agent Instructions -- Contested Memory
 
 ## What this project is
 
@@ -16,7 +16,7 @@ half-finished. Depth over breadth.
 
 ---
 
-## The invariants — do not violate these
+## The invariants -- do not violate these
 
 These are the project. Breaking one silently makes the whole thing pointless.
 
@@ -38,7 +38,7 @@ tension is a design question, not an implementation detail.
 
 No claim enters the graph without `source_doc`, `source_span`, `extracted_by` and
 `extracted_at`. A claim with a missing or invented span is rejected, not repaired.
-`source_span` must be text that actually appears in the cited document — if you can't
+`source_span` must be text that actually appears in the cited document -- if you can't
 locate it verbatim, the claim is invalid.
 
 ### 3. The extractor does not infer
@@ -77,21 +77,21 @@ never commit one. `.gitignore` must exclude `.env` and `.venv/` before the first
 
 ---
 
-## Build order — stop between stages
+## Build order -- stop between stages
 
 Build one stage, then stop so I can run it and read the code. Do not scaffold ahead.
 
-1. **`cm/schema.py`** — `Entity` and `Claim` Pydantic models. Nothing else.
-2. **`cm/graph.py`** + **`tests/test_append_only.py`** — the store and the test that
+1. **`cm/schema.py`** -- `Entity` and `Claim` Pydantic models. Nothing else.
+2. **`cm/graph.py`** + **`tests/test_append_only.py`** -- the store and the test that
    proves appending a contesting claim leaves the original untouched. This test is the
    project's central evidence; write it properly.
-3. **`cm/agents/extractor.py`** — document → asserted claims. Test on two or three
+3. **`cm/agents/extractor.py`** -- document → asserted claims. Test on two or three
    documents only.
-4. **`cm/agents/verifier.py`** — asserted claim → ruling.
-5. **`cm/ingest.py`** and **`cm/verify.py`** — the pipelines that wire agents to the graph.
-6. **`cm/query.py`** — n-hop traversal.
-7. **`cm/conflicts.py`** — list contested claims with both sources.
-8. **`--offline` mode** — replay pre-generated outputs from `data/offline/` so the
+4. **`cm/agents/verifier.py`** -- asserted claim → ruling.
+5. **`cm/ingest.py`** and **`cm/verify.py`** -- the pipelines that wire agents to the graph.
+6. **`cm/query.py`** -- n-hop traversal.
+7. **`cm/conflicts.py`** -- list contested claims with both sources.
+8. **`--offline` mode** -- replay pre-generated outputs from `data/offline/` so the
    pipeline runs without an API key.
 
 Stage 2 is the one that matters most. Do not rush past it to get to the agents.
@@ -105,7 +105,7 @@ API calls cost money and this is a personal project on a deadline.
 - Iterate on **three or four documents**, never the full corpus. Only run all ~30 once
   the pipeline is stable.
 - Ask before any run that would process the full corpus or re-extract everything.
-- Cache agent outputs to `data/offline/` as you go — that both saves money and builds
+- Cache agent outputs to `data/offline/` as you go -- that both saves money and builds
   the offline-mode fixtures for free.
 - Prefer a smaller/faster model while iterating on prompts; switch up only when
   measuring quality.
@@ -125,7 +125,7 @@ When ambiguous, ask. One question is cheaper than a wrong direction.
 
 ---
 
-## Scope — what NOT to build
+## Scope -- what NOT to build
 
 Named explicitly because each of these is tempting and none belongs in the prototype:
 
@@ -150,7 +150,7 @@ not a reason to build it.
   typos.
 - One module, one job. Keep each testable in isolation.
 - Docstring at the top of each module: what it does, what it takes, what it returns.
-- Prompts live in the agent modules as named constants, not inline in function bodies —
+- Prompts live in the agent modules as named constants, not inline in function bodies --
   they will be iterated on and need to be findable.
 - `pytest` for tests. Every stage that can be tested without an API call, should be.
 - Non-zero exit and a clear stderr message on failure.
@@ -159,7 +159,7 @@ not a reason to build it.
 
 ## Documentation
 
-`README.md` is the public face and already exists — keep it accurate. If a command in
+`README.md` is the public face and already exists -- keep it accurate. If a command in
 it stops working or a feature is cut, update the README in the same commit. Every
 command in the README must run.
 
@@ -176,4 +176,4 @@ limitations list rather than hiding it.
 
 Protect the append-only invariant, make the agents honest about what the sources
 actually say, and keep the scope small enough to finish. A working prototype with
-named gaps is the goal — not a complete system.
+named gaps is the goal -- not a complete system.

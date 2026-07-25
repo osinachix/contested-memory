@@ -11,7 +11,7 @@ as well as read: where did this claim come from, does it still hold, and does it
 conflict with something another agent recorded?
 
 Recent surveys of agent memory and of provenance in LLM agents identify this as an
-open problem — memory items rarely carry source attribution, write time, update
+open problem -- memory items rarely carry source attribution, write time, update
 history, conflict status or invalidation events, and most systems resolve a
 contradiction by overwriting rather than recording it.[^1][^2]
 
@@ -22,8 +22,8 @@ produces a linked competing claim rather than a silent overwrite**.
 > **Status: prototype, mechanically complete, not yet exercised against a live model.**
 > 30-document corpus, in-memory graph handed between CLI stages via a flat JSON
 > snapshot, two agents. Every pipeline stage (ingest, verify, query, conflicts) is
-> built and unit-tested, and the orchestration logic — entity resolution, append-only
-> storage, cross-document conflict detection, n-hop traversal — has been verified
+> built and unit-tested, and the orchestration logic -- entity resolution, append-only
+> storage, cross-document conflict detection, n-hop traversal -- has been verified
 > end-to-end using scripted stand-ins for the two agents. No live API call has yet
 > succeeded against this project's account, so actual extraction and verification
 > quality on real model output is untested. The [Limitations](#limitations) section is
@@ -61,8 +61,8 @@ over text chunks cannot express that.
 answer because RAG never writes.
 
 **Conflicts disappear.** Two documents disagree; the retriever returns whichever chunk
-embeds closer to the query. The disagreement — often the most informative thing in the
-corpus — is never surfaced.
+embeds closer to the query. The disagreement -- often the most informative thing in the
+corpus -- is never surfaced.
 
 A graph-structured store addresses the first. An append-only write policy with
 provenance addresses the second and third. That is the whole thesis of this prototype.
@@ -104,7 +104,7 @@ Claim(id, subject_id, predicate, object,
 ### The update policy
 
 1. **Claims are immutable.** Nothing is edited or deleted, ever.
-2. **Every claim carries provenance** — source document, character span, writing
+2. **Every claim carries provenance** -- source document, character span, writing
    agent, timestamp.
 3. **A contradiction appends.** The verifier writes a *new* claim with
    `status=contested` and `contests_id` pointing at the disputed claim. Both remain.
@@ -141,12 +141,12 @@ to what. The same pattern is implemented in the audit trail of my
 ```
 
 **Extractor** reads one document and emits triples with the exact span each was drawn
-from. It is instructed to emit nothing where a relation is not stated — absence in the
+from. It is instructed to emit nothing where a relation is not stated -- absence in the
 source is a finding, not a gap to fill.
 
 **Verifier** takes each asserted claim, re-reads *only* the cited span plus sibling
 claims about the same subject, and rules on it. It never sees the extractor's
-reasoning — it checks the claim against the document, not the extractor's work.
+reasoning -- it checks the claim against the document, not the extractor's work.
 
 Both agents produce structured output validated against a Pydantic schema. Anything
 failing validation is rejected and logged rather than repaired: a malformed claim is a
@@ -167,7 +167,7 @@ approaches on the LoCoMo benchmark. Its update path reconciles new facts against
 ones; contradictions are resolved rather than retained.
 
 **Zep / Graphiti** brought temporal knowledge graphs into agent memory, distinguishing
-"true now" from "true last quarter" — the strongest existing answer to fact change, and
+"true now" from "true last quarter" -- the strongest existing answer to fact change, and
 complementary to this work. Temporal validity handles *supersession*; it does less with
 *disagreement between concurrent sources*.
 
@@ -189,7 +189,7 @@ implementation of that policy, plus an articulation of what it leaves unresolved
 
 - Python 3.11 or later
 - `git`
-- An [Anthropic API key](https://console.anthropic.com/) — only needed for the
+- An [Anthropic API key](https://console.anthropic.com/) -- only needed for the
   live `cm.ingest` / `cm.verify` steps below. Skip it entirely to just read the
   code or run the test suite.
 
@@ -214,7 +214,7 @@ Every command below also accepts `--help`.
 ### Run the tests
 
 No API key needed. 44 tests cover the schema, the append-only graph, pipeline
-orchestration, and offline replay — all against synthetic data, no network
+orchestration, and offline replay -- all against synthetic data, no network
 calls:
 
 ```bash
@@ -245,23 +245,23 @@ python -m cm.verify
 
 Both make real API calls and cost real (small) amounts of money: `cm.ingest`
 makes one call per document, and `cm.verify` can make several per claim (it
-compares each claim against every earlier claim about the same subject — see
+compares each claim against every earlier claim about the same subject -- see
 [Limitations](#limitations) for why). To try this cheaply first, point
 `cm.ingest` at a directory containing just a few `.txt` files instead of the
 full `data/corpus/`.
 
 > No live run against this project's account has succeeded yet (see
 > [Limitations](#limitations)), so the output blocks below aren't from the
-> full 30-document corpus — that data doesn't exist yet, and this document
+> full 30-document corpus -- that data doesn't exist yet, and this document
 > won't guess at numbers it can't back up. They're real output from actually
 > running this same code against a genuine 3-document subset of the corpus
-> (`doc_01.txt`, `doc_04.txt`, `doc_11.txt` — the exact contradiction
+> (`doc_01.txt`, `doc_04.txt`, `doc_11.txt` -- the exact contradiction
 > described throughout this README), with hand-written stand-in agent
 > responses in place of a live API call. The *format* below is exactly what a
 > live run produces; only the underlying claims are a stand-in.
 
-`cm.ingest` prints one line per document — how many claims the extractor
-returned, and how many survived the graph's verbatim-span check — then a
+`cm.ingest` prints one line per document -- how many claims the extractor
+returned, and how many survived the graph's verbatim-span check -- then a
 summary:
 
 ```
@@ -272,8 +272,8 @@ doc_11.txt: 1 extracted, 1 kept
 Ingested 3/3 claims across 3 entities from 3 documents -> data/graph.json
 ```
 
-`cm.verify` prints one line per asserted claim — its verdict, and which
-earlier claim it contested, if any — then a summary:
+`cm.verify` prints one line per asserted claim -- its verdict, and which
+earlier claim it contested, if any -- then a summary:
 
 ```
 doc_01.txt: Acme Corp -- confirmed
@@ -283,7 +283,7 @@ doc_11.txt: Acme Corp -- contested (contests doc_04.txt)
 confirmed: 2  contested: 1  unverifiable: 0  dropped: 0
 ```
 
-Note that `doc_04.txt`'s original claim stays `asserted` forever — the
+Note that `doc_04.txt`'s original claim stays `asserted` forever -- the
 "confirmed" above is a *separate*, newly appended claim recording the
 verifier's ruling, per the update policy: nothing is ever edited in place.
 
@@ -300,10 +300,10 @@ python -m cm.query "acquisitions by Acme" --hops 2
 [CONTESTED] Acme Corp --[failed to acquire]--> Bellweather Ltd  (doc_11.txt)
 ```
 
-Both the original asserted claims and the verifier's ruling claims show up —
+Both the original asserted claims and the verifier's ruling claims show up --
 traversal doesn't hide history, it returns everything reachable, tagged with
 its own status. (`--hops 2` returns the same four lines here only because
-this 3-document subset has nothing for a second hop to reach — `Bellweather
+this 3-document subset has nothing for a second hop to reach -- `Bellweather
 Ltd` never appears as anyone's subject in it. Against the full corpus,
 `doc_02.txt`'s Bellweather Ltd profile would supply that.)
 
@@ -322,7 +322,7 @@ CONTESTED  Acme Corp --[acquired]--> Bellweather Ltd
 
 `cm.conflicts` is the one place the noise above disappears: it groups only
 the claims linked by `contests_id` and prints just those, with the paragraph
-each span came from (`§3`, `§1`) and no score or winner — matching the update
+each span came from (`§3`, `§1`) and no score or winner -- matching the update
 policy exactly.
 
 ### No API key?
@@ -338,8 +338,8 @@ python -m cm.conflicts
 
 `cm.query` and `cm.conflicts` never call an agent, so they need no flag
 either way. **Note:** this only replays responses a prior *live* run has
-already cached. `data/offline/` currently ships empty — no live run against
-this project's account has succeeded yet (see [Limitations](#limitations)) —
+already cached. `data/offline/` currently ships empty -- no live run against
+this project's account has succeeded yet (see [Limitations](#limitations)) --
 so right now `--offline` runs cleanly but skips every document rather than
 demonstrating the pipeline. Once a live run succeeds and populates the cache,
 this becomes a genuine no-API-key path.
@@ -368,7 +368,7 @@ contested-memory/
 │   └── graph.json      claim snapshot handed between CLI stages (generated, git-ignored)
 ├── tests/
 ├── requirements.txt
-├── pyproject.toml      pytest configuration only — no build/packaging metadata
+├── pyproject.toml      pytest configuration only -- no build/packaging metadata
 ├── .env.example
 ├── LICENSE
 └── README.md
@@ -385,7 +385,7 @@ Named plainly, because at this stage the gaps matter more than the features.
   been exercised through unit tests with scripted, deterministic stand-ins for the two
   agents. Whether the extractor actually avoids inference in practice, and whether the
   verifier's rulings are sound, is unverified on real model output. Currently the
-  largest gap — everything below is downstream of it.
+  largest gap -- everything below is downstream of it.
 - **No quantitative evaluation.** There is no labelled dataset of known-contradictory
   documents here, so precision and recall of conflict detection are unmeasured.
 - **`--offline` currently has nothing to replay.** The replay mechanism itself is built
@@ -408,7 +408,7 @@ Named plainly, because at this stage the gaps matter more than the features.
 - **Verifier and extractor share a model family.** Correlated failure modes are likely
   and unmeasured; a cross-model verifier would be the better design.
 - **No real persistence.** The graph is handed between CLI invocations as a flat JSON
-  snapshot (`data/graph.json`), not stored in a database — no query engine, indexing,
+  snapshot (`data/graph.json`), not stored in a database -- no query engine, indexing,
   or concurrent-write support.
 - **Conflict detection is binary.** "Revenue was $4.2m" versus "$4.19m" is treated the
   same as "the deal closed" versus "the deal collapsed."
@@ -424,7 +424,7 @@ overlap and flat contradiction are different phenomena. A useful system needs to
 distinguish them rather than returning a boolean.
 
 **Propagation.** If a claim derived from another later becomes contested, does the
-derived claim inherit that status? Naively yes — but that risks one bad source turning
+derived claim inherit that status? Naively yes -- but that risks one bad source turning
 the whole graph contested.
 
 **Trusted supersession.** Append-only handles disagreement between peers. It handles
@@ -437,7 +437,7 @@ crossover point requires the evaluation this prototype does not have.
 
 **Evaluation design.** Comparing against RAG and GraphRAG baselines on multi-hop
 accuracy, provenance recall and contradiction detection is the obvious next step, and
-deliberately out of scope here — a comparison run badly is worse than none.
+deliberately out of scope here -- a comparison run badly is worse than none.
 
 ---
 
@@ -446,10 +446,10 @@ deliberately out of scope here — a comparison run badly is worse than none.
 [MIT](LICENSE).
 
 [^1]: *From Agent Traces to Trust: A Survey of Evidence Tracing and Execution Provenance
-in LLM Agents* (2026) — identifies memory provenance as a distinct open problem, and
+in LLM Agents* (2026) -- identifies memory provenance as a distinct open problem, and
 lists source attribution, write time, update history, conflict status and invalidation
 events as metadata future memory systems should carry.
 
 [^2]: *Memory for Autonomous LLM Agents: Mechanisms, Evaluation, and Emerging Frontiers*
-(2026) — surveys the write–manage–read loop and the engineering realities of write-path
+(2026) -- surveys the write–manage–read loop and the engineering realities of write-path
 filtering and contradiction handling.
