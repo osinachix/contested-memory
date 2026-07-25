@@ -90,3 +90,34 @@ def test_unfiltered_query_returns_all_claims_for_entity(tmp_path):
     results = _run(tmp_path, "Acme Corp", hops=1)
     predicates = {c.predicate for c in results}
     assert predicates == {"acquired", "is led by chief executive"}
+
+
+def test_empty_graph_warns_distinctly_from_no_match(tmp_path, capsys):
+    """Regression test: querying an empty graph used to print the same
+    'no matching entity found' as a genuine no-match, with no way to tell
+    'nothing ingested yet' from 'ingested, just doesn't match'."""
+    from cm.query import run_query
+
+    corpus_dir = tmp_path / "corpus"
+    corpus_dir.mkdir()
+    graph_path = tmp_path / "graph.json"  # never written -- load_graph returns empty
+
+    results = run_query("anything", hops=1, corpus_dir=corpus_dir, graph_path=graph_path)
+
+    assert results == []
+    assert "graph is empty" in capsys.readouterr().err
+
+
+def test_find_seed_breaks_ties_deterministically():
+    """Regression test: _find_seed used to iterate over an unordered set,
+    so an ambiguous query could pick a different 'winning' entity on
+    different runs (Python randomizes string hashing per process). It now
+    sorts first, so the same tie always resolves the same way."""
+    from cm.query import _find_seed
+
+    labels = {"Vantree Networks", "Cascadia Networks", "Acme Networks"}
+    query_tokens = {"networks"}
+
+    for _ in range(20):
+        seed, _ = _find_seed(query_tokens, labels)
+        assert seed == "Acme Networks"

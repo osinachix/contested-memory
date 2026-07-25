@@ -116,3 +116,15 @@ def test_no_contested_claims_returns_empty_groups(tmp_path):
 
     groups, _ = find_conflicts(corpus_dir=_corpus_dir(tmp_path), graph_path=path)
     assert groups == []
+
+
+def test_empty_graph_warns_distinctly_from_no_conflicts(tmp_path, capsys):
+    """Regression test: an empty graph used to print the same 'no contested
+    claims' as a genuinely conflict-free graph, with no way to tell
+    'nothing ingested yet' from 'ingested, just no disagreement.'"""
+    graph_path = tmp_path / "graph.json"  # never written -- load_graph returns empty
+
+    groups, _ = find_conflicts(corpus_dir=_corpus_dir(tmp_path), graph_path=graph_path)
+
+    assert groups == []
+    assert "graph is empty" in capsys.readouterr().err

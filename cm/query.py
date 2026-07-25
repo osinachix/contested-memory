@@ -14,7 +14,10 @@ original keyword.
 
 Prints every claim found, including contested ones, exactly as recorded
 -- this command does not resolve or hide disagreement, only conflicts.py
-formats it specially.
+formats it specially. Warns to stderr, distinctly from "no matching
+entity found", when the graph itself is empty -- nothing has been
+ingested yet is a different situation from a query that legitimately
+matches nothing.
 """
 
 import argparse
@@ -39,8 +42,11 @@ def _entity_labels(claims: list[Claim]) -> set[str]:
 
 
 def _find_seed(query_tokens: set[str], labels: set[str]) -> tuple[str | None, set[str]]:
+    # Sorted so a tie in overlap size breaks the same way on every run --
+    # `labels` is built from set operations, and Python's per-process hash
+    # randomization would otherwise make the winner nondeterministic.
     best_label, best_overlap = None, set()
-    for label in labels:
+    for label in sorted(labels):
         overlap = query_tokens & _tokenize(label)
         if len(overlap) > len(best_overlap):
             best_label, best_overlap = label, overlap
@@ -66,6 +72,12 @@ def run_query(
     corpus = load_corpus(corpus_dir)
     graph = load_graph(corpus, graph_path)
     all_claims = list(graph)
+
+    if not all_claims:
+        print(
+            "[query] the graph is empty -- run `python -m cm.ingest <corpus_dir>` first",
+            file=sys.stderr,
+        )
 
     labels = _entity_labels(all_claims)
     seed, keywords = _find_seed(_tokenize(query), labels)

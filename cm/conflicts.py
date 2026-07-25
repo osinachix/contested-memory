@@ -7,7 +7,10 @@ data/corpus/ and data/graph.json).
 Finds every claim with a non-null contests_id, groups it with the claim
 it points at, and prints both -- their status, source document, paragraph
 locator, and cited span -- without picking a winner. Both stay in the
-graph; this command only makes the disagreement visible.
+graph; this command only makes the disagreement visible. Warns to stderr,
+distinctly from "no contested claims", when the graph itself is empty --
+nothing has been ingested yet is a different situation from a genuinely
+conflict-free graph.
 """
 
 import argparse
@@ -33,6 +36,13 @@ def find_conflicts(
     corpus = load_corpus(corpus_dir)
     graph = load_graph(corpus, graph_path)
     all_claims = list(graph)
+
+    if not all_claims:
+        print(
+            "[conflicts] the graph is empty -- run `python -m cm.ingest <corpus_dir>` first",
+            file=sys.stderr,
+        )
+
     by_id = {c.id: c for c in all_claims}
 
     contesting_by_target: dict[str, list[Claim]] = {}

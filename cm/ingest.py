@@ -7,14 +7,19 @@ Reads every .txt file in the given directory, runs the extractor over
 each one, resolves each extracted (subject, predicate, object) triple's
 subject/object text against a small declared-alias table (exact match
 only -- no fuzzy entity resolution), and appends the resulting claims to
-a fresh MemoryGraph. The graph is then written to data/graph.json so the
-separate cm.verify / cm.query / cm.conflicts processes can pick it up.
-
-A claim the graph rejects (non-verbatim span, duplicate id) is dropped and
-logged to stderr, not repaired -- ingestion continues with the rest.
+a fresh MemoryGraph. The graph is written to data/graph.json after every
+document, not only at the end, so the separate cm.verify / cm.query /
+cm.conflicts processes can pick up whatever has been ingested so far even
+if a later document's API call fails -- a live run costs real money per
+document, and losing already-completed work to one bad call would waste
+it. A claim the graph rejects (non-verbatim span, duplicate id) is dropped
+and logged to stderr, not repaired -- ingestion continues with the rest.
+A missing or corrupted --offline cache entry for one document is handled
+the same way: skip that document, keep going.
 """
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -67,7 +72,7 @@ def ingest(
         if offline:
             try:
                 extracted = load_cached(doc_id, cache_dir)
-            except FileNotFoundError as exc:
+            except (FileNotFoundError, json.JSONDecodeError) as exc:
                 print(f"[ingest] {exc}; skipping {doc_id}", file=sys.stderr)
                 continue
         else:
@@ -89,7 +94,11 @@ def ingest(
 
         print(f"{doc_id}: {len(extracted)} extracted, {kept} kept")
 
-    save_graph(graph, graph_path)
+        # Save after every document, not just at the end: if a later
+        # document's live API call fails, everything ingested so far is
+        # already on disk rather than lost with the whole run.
+        save_graph(graph, graph_path)
+
     print(
         f"\nIngested {total_appended}/{total_extracted} claims across "
         f"{len(entities)} entities from {len(corpus)} documents -> {graph_path}"

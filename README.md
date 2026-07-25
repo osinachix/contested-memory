@@ -32,6 +32,21 @@ produces a linked competing claim rather than a silent overwrite**.
 
 ---
 
+## Contents
+
+- [The problem, concretely](#the-problem-concretely)
+- [Research question](#research-question)
+- [Memory model](#memory-model)
+- [Architecture](#architecture)
+- [Related work](#related-work)
+- [Running it](#running-it)
+- [Repository layout](#repository-layout)
+- [Limitations](#limitations)
+- [Open questions](#open-questions)
+- [License](#license)
+
+---
+
 ## The problem, concretely
 
 Retrieval-augmented generation treats the corpus as read-only: chunk, embed, retrieve
@@ -170,13 +185,56 @@ implementation of that policy, plus an articulation of what it leaves unresolved
 
 ## Running it
 
+### Prerequisites
+
+- Python 3.11 or later
+- `git`
+- An [Anthropic API key](https://console.anthropic.com/) — only needed for the
+  live `cm.ingest` / `cm.verify` steps below. Skip it entirely to just read the
+  code or run the test suite.
+
+### Setup
+
 ```bash
 git clone https://github.com/osinachix/contested-memory
 cd contested-memory
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env          # add your API key
+cp .env.example .env
 ```
+
+Open `.env` and set your key:
+
+```
+ANTHROPIC_API_KEY=sk-ant-...
+```
+
+Every command below also accepts `--help`.
+
+### Run the tests
+
+No API key needed. 44 tests cover the schema, the append-only graph, pipeline
+orchestration, and offline replay — all against synthetic data, no network
+calls:
+
+```bash
+pytest tests/ -v
+```
+
+```
+collecting ... collected 44 items
+
+tests/test_append_only.py::test_contesting_claim_leaves_original_unchanged_and_both_present PASSED [  2%]
+tests/test_append_only.py::test_mutating_a_claim_raises PASSED           [  4%]
+tests/test_append_only.py::test_no_mutating_methods_besides_append PASSED [  6%]
+...
+44 passed in 0.8s
+```
+
+This is the fastest way to confirm the environment is set up correctly before
+spending any API budget.
+
+### Run the pipeline
 
 Ingest the sample corpus, then verify:
 
@@ -185,11 +243,69 @@ python -m cm.ingest data/corpus/
 python -m cm.verify
 ```
 
+Both make real API calls and cost real (small) amounts of money: `cm.ingest`
+makes one call per document, and `cm.verify` can make several per claim (it
+compares each claim against every earlier claim about the same subject — see
+[Limitations](#limitations) for why). To try this cheaply first, point
+`cm.ingest` at a directory containing just a few `.txt` files instead of the
+full `data/corpus/`.
+
+> No live run against this project's account has succeeded yet (see
+> [Limitations](#limitations)), so the output blocks below aren't from the
+> full 30-document corpus — that data doesn't exist yet, and this document
+> won't guess at numbers it can't back up. They're real output from actually
+> running this same code against a genuine 3-document subset of the corpus
+> (`doc_01.txt`, `doc_04.txt`, `doc_11.txt` — the exact contradiction
+> described throughout this README), with hand-written stand-in agent
+> responses in place of a live API call. The *format* below is exactly what a
+> live run produces; only the underlying claims are a stand-in.
+
+`cm.ingest` prints one line per document — how many claims the extractor
+returned, and how many survived the graph's verbatim-span check — then a
+summary:
+
+```
+doc_01.txt: 1 extracted, 1 kept
+doc_04.txt: 1 extracted, 1 kept
+doc_11.txt: 1 extracted, 1 kept
+
+Ingested 3/3 claims across 3 entities from 3 documents -> data/graph.json
+```
+
+`cm.verify` prints one line per asserted claim — its verdict, and which
+earlier claim it contested, if any — then a summary:
+
+```
+doc_01.txt: Acme Corp -- confirmed
+doc_04.txt: Acme Corp -- confirmed
+doc_11.txt: Acme Corp -- contested (contests doc_04.txt)
+
+confirmed: 2  contested: 1  unverifiable: 0  dropped: 0
+```
+
+Note that `doc_04.txt`'s original claim stays `asserted` forever — the
+"confirmed" above is a *separate*, newly appended claim recording the
+verifier's ruling, per the update policy: nothing is ever edited in place.
+
 Query across two hops:
 
 ```bash
 python -m cm.query "acquisitions by Acme" --hops 2
 ```
+
+```
+[ASSERTED] Acme Corp --[acquired]--> Bellweather Ltd  (doc_04.txt)
+[ASSERTED] Acme Corp --[failed to acquire]--> Bellweather Ltd  (doc_11.txt)
+[CONFIRMED] Acme Corp --[acquired]--> Bellweather Ltd  (doc_04.txt)
+[CONTESTED] Acme Corp --[failed to acquire]--> Bellweather Ltd  (doc_11.txt)
+```
+
+Both the original asserted claims and the verifier's ruling claims show up —
+traversal doesn't hide history, it returns everything reachable, tagged with
+its own status. (`--hops 2` returns the same four lines here only because
+this 3-document subset has nothing for a second hop to reach — `Bellweather
+Ltd` never appears as anyone's subject in it. Against the full corpus,
+`doc_02.txt`'s Bellweather Ltd profile would supply that.)
 
 Inspect what the agents disagreed about:
 
@@ -204,7 +320,14 @@ CONTESTED  Acme Corp --[acquired]--> Bellweather Ltd
   → both retained; no resolution applied
 ```
 
-**No API key?** Both stages support `--offline`, replaying cached agent
+`cm.conflicts` is the one place the noise above disappears: it groups only
+the claims linked by `contests_id` and prints just those, with the paragraph
+each span came from (`§3`, `§1`) and no score or winner — matching the update
+policy exactly.
+
+### No API key?
+
+Both `cm.ingest` and `cm.verify` support `--offline`, replaying cached agent
 responses from `data/offline/` instead of calling the API:
 
 ```bash
@@ -216,10 +339,10 @@ python -m cm.conflicts
 `cm.query` and `cm.conflicts` never call an agent, so they need no flag
 either way. **Note:** this only replays responses a prior *live* run has
 already cached. `data/offline/` currently ships empty — no live run against
-this project's account has succeeded yet (see Limitations) — so right now
-`--offline` runs cleanly but skips every document rather than demonstrating
-the pipeline. Once a live run succeeds and populates the cache, this becomes
-a genuine no-API-key path.
+this project's account has succeeded yet (see [Limitations](#limitations)) —
+so right now `--offline` runs cleanly but skips every document rather than
+demonstrating the pipeline. Once a live run succeeds and populates the cache,
+this becomes a genuine no-API-key path.
 
 ---
 
@@ -245,7 +368,9 @@ contested-memory/
 │   └── graph.json      claim snapshot handed between CLI stages (generated, git-ignored)
 ├── tests/
 ├── requirements.txt
+├── pyproject.toml      pytest configuration only — no build/packaging metadata
 ├── .env.example
+├── LICENSE
 └── README.md
 ```
 
@@ -267,11 +392,6 @@ Named plainly, because at this stage the gaps matter more than the features.
   and unit-tested, but `data/offline/` ships empty as a consequence of the point above,
   so `--offline` runs cleanly but silently skips every document rather than
   demonstrating the pipeline.
-- **Downstream commands are silent on empty state.** `cm.verify`, `cm.query`, and
-  `cm.conflicts` all exit 0 and print plausible-looking output — "no contested claims",
-  "no matching entity found" — whether the graph is genuinely conflict-free or was
-  never ingested at all. There is no distinction between "checked, found nothing" and
-  "nothing to check."
 - **Entity resolution is exact-match plus a small alias list.** "IBM" and "International
   Business Machines" unify only if declared. Real coreference resolution is out of scope.
 - **The `Entity` model is not actually used as stored state.** `subject_id` and `object`
@@ -323,7 +443,7 @@ deliberately out of scope here — a comparison run badly is worse than none.
 
 ## License
 
-MIT.
+[MIT](LICENSE).
 
 [^1]: *From Agent Traces to Trust: A Survey of Evidence Tracing and Execution Provenance
 in LLM Agents* (2026) — identifies memory provenance as a distinct open problem, and

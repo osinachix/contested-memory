@@ -8,6 +8,8 @@ test here.
 
 import json
 
+import pytest
+
 import cm.verify as verify_module
 from cm.agents.verifier import VerifierRuling
 from cm.graph import MemoryGraph
@@ -172,6 +174,41 @@ def test_verify_offline_replays_cached_rulings_without_api_calls(tmp_path):
     assert contested[0].source_doc == "doc_11.txt"
 
 
+def test_verify_offline_corrupted_cache_drops_claim_instead_of_crashing(tmp_path, capsys):
+    """Regression test: a cache file that exists but isn't valid JSON used
+    to raise json.JSONDecodeError uncaught, crashing the whole verify run
+    instead of just dropping the one bad claim."""
+    graph_path, ceo_claim, completed_claim, collapsed_claim = build_asserted_graph(tmp_path)
+
+    corpus_dir = tmp_path / "corpus"
+    corpus_dir.mkdir()
+    for name, text in CORPUS.items():
+        (corpus_dir / name).write_text(text, encoding="utf-8")
+
+    cache_dir = tmp_path / "offline"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    # ceo_claim has no earlier siblings, so it goes straight to its own
+    # single-span ruling cache -- corrupt exactly that file.
+    (cache_dir / f"{ceo_claim.id}.verifier.json").write_text("not valid json {{{", encoding="utf-8")
+
+    _write_ruling_cache(cache_dir, f"{completed_claim.id}__vs__{ceo_claim.id}", {"status": "unverifiable"})
+    _write_ruling_cache(cache_dir, completed_claim.id, {"status": "confirmed"})
+    _write_ruling_cache(cache_dir, f"{collapsed_claim.id}__vs__{ceo_claim.id}", {"status": "unverifiable"})
+    _write_ruling_cache(
+        cache_dir,
+        f"{collapsed_claim.id}__vs__{completed_claim.id}",
+        {"status": "contested", "source_span": "deal collapsed before completion"},
+    )
+
+    counts = verify_module.run_verification(
+        corpus_dir=corpus_dir, graph_path=graph_path, offline=True, cache_dir=cache_dir
+    )
+
+    # ceo_claim dropped (corrupted cache); the other two still process fine
+    assert counts == {"confirmed": 1, "contested": 1, "unverifiable": 0, "dropped": 1}
+    assert ceo_claim.id[:8] in capsys.readouterr().err
+
+
 def test_verify_offline_missing_cache_drops_claim(tmp_path, capsys):
     graph_path, ceo_claim, completed_claim, collapsed_claim = build_asserted_graph(tmp_path)
 
@@ -191,3 +228,55 @@ def test_verify_offline_missing_cache_drops_claim(tmp_path, capsys):
     # logged, then the single-span fallback is also missing and dropped
     assert counts == {"confirmed": 0, "contested": 0, "unverifiable": 0, "dropped": 3}
     assert "no cached" in capsys.readouterr().err
+
+
+def test_verify_saves_incrementally_so_a_later_failure_doesnt_lose_earlier_rulings(
+    tmp_path, monkeypatch
+):
+    """Regression test: a live verify()/compare() call failing on a later
+    claim used to lose every ruling already recorded for earlier claims,
+    since save_graph() only ran once at the very end. It now saves after
+    each claim, so a later failure can't discard rulings already made."""
+    graph_path, ceo_claim, completed_claim, collapsed_claim = build_asserted_graph(tmp_path)
+
+    def failing_verify(claim, **kwargs):
+        if claim.id == collapsed_claim.id:
+            raise RuntimeError("simulated transient API failure")
+        return VerifierRuling(status="confirmed")
+
+    def failing_compare(claim, sibling, **kwargs):
+        if claim.id == collapsed_claim.id:
+            raise RuntimeError("simulated transient API failure")
+        return VerifierRuling(status="unverifiable")
+
+    monkeypatch.setattr(verify_module, "verify", failing_verify)
+    monkeypatch.setattr(verify_module, "compare", failing_compare)
+
+    corpus_dir = tmp_path / "corpus"
+    corpus_dir.mkdir()
+    for name, text in CORPUS.items():
+        (corpus_dir / name).write_text(text, encoding="utf-8")
+
+    with pytest.raises(RuntimeError):
+        verify_module.run_verification(corpus_dir=corpus_dir, graph_path=graph_path)
+
+    graph = load_graph(CORPUS, graph_path)
+    rulings = [c for c in graph if c.extracted_by == "verifier"]
+    # ceo_claim and completed_claim were fully processed -- and saved --
+    # before collapsed_claim's compare() call raised
+    assert len(rulings) == 2
+    assert {c.source_doc for c in rulings} == {"doc_01.txt", "doc_04.txt"}
+
+
+def test_empty_graph_warns_distinctly_from_zero_summary(tmp_path, capsys):
+    """Regression test: verifying an empty graph used to print the same
+    all-zero summary as a run that genuinely verified everything already,
+    with no way to tell 'nothing ingested yet' from 'nothing left to do.'"""
+    corpus_dir = tmp_path / "corpus"
+    corpus_dir.mkdir()
+    graph_path = tmp_path / "graph.json"  # never written -- load_graph returns empty
+
+    counts = verify_module.run_verification(corpus_dir=corpus_dir, graph_path=graph_path)
+
+    assert counts == {"confirmed": 0, "contested": 0, "unverifiable": 0, "dropped": 0}
+    assert "graph is empty" in capsys.readouterr().err

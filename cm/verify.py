@@ -20,12 +20,18 @@ A contested ruling's contests_id always points at the specific earlier
 claim it disagreed with.
 
 Malformed or untrustworthy verifier output (InvalidRulingError), and in
---offline mode a missing cache entry (FileNotFoundError), is dropped and
-logged to stderr for that one comparison or claim; the rest of the run
-continues.
+--offline mode a missing or corrupted cache entry (FileNotFoundError,
+json.JSONDecodeError), is dropped and logged to stderr for that one
+comparison or claim; the rest of the run continues. The graph is saved
+after every claim, not only at the end, so a later claim's failed API
+call never discards rulings already recorded. Warns to stderr, distinctly
+from the normal all-zero summary, when the graph itself is empty --
+nothing has been ingested yet is a different situation from a run that
+verified everything already.
 """
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -51,6 +57,12 @@ def run_verification(
     corpus = load_corpus(corpus_dir)
     graph = load_graph(corpus, graph_path)
 
+    if len(graph) == 0:
+        print(
+            "[verify] the graph is empty -- run `python -m cm.ingest <corpus_dir>` first",
+            file=sys.stderr,
+        )
+
     asserted = [c for c in graph if c.status == "asserted"]
     counts = {"confirmed": 0, "contested": 0, "unverifiable": 0, "dropped": 0}
 
@@ -65,7 +77,7 @@ def run_verification(
                     cmp_ruling = load_cached_comparison(claim, sibling, cache_dir)
                 else:
                     cmp_ruling = compare(claim, sibling, cache_dir=cache_dir)
-            except (InvalidRulingError, FileNotFoundError) as exc:
+            except (InvalidRulingError, FileNotFoundError, json.JSONDecodeError) as exc:
                 print(
                     f"[verify] dropped comparison {claim.id[:8]} vs {sibling.id[:8]}: {exc}",
                     file=sys.stderr,
@@ -81,7 +93,7 @@ def run_verification(
                     ruling = load_cached_ruling(claim, cache_dir)
                 else:
                     ruling = verify(claim, cache_dir=cache_dir)
-            except (InvalidRulingError, FileNotFoundError) as exc:
+            except (InvalidRulingError, FileNotFoundError, json.JSONDecodeError) as exc:
                 print(f"[verify] dropped ruling for claim {claim.id[:8]}: {exc}", file=sys.stderr)
                 counts["dropped"] += 1
                 continue
@@ -102,7 +114,11 @@ def run_verification(
         note = f" (contests {contests.source_doc})" if contests else ""
         print(f"{claim.source_doc}: {claim.subject_id} -- {ruling.status}{note}")
 
-    save_graph(graph, graph_path)
+        # Save after every claim, not just at the end: if a later claim's
+        # live API call fails, every ruling recorded so far is already on
+        # disk rather than lost with the whole run.
+        save_graph(graph, graph_path)
+
     return counts
 
 

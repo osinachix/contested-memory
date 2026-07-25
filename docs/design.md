@@ -10,7 +10,7 @@ section overlap, this one explains *why* each limitation exists as a consequence
 a specific decision, rather than just naming it.
 
 Every claim below is grounded in code that exists and is tested — `pytest` currently
-covers 34 tests across schema, graph, ingest, verify, query, conflicts, and the
+covers 44 tests across schema, graph, ingest, verify, query, conflicts, and the
 verifier's pure-logic pieces. What is *not* yet true, stated plainly up front: no
 live API call has succeeded against this project's account, so the two agents'
 actual prompts have never produced real output. Everything about orchestration —
@@ -157,6 +157,30 @@ failure (including a `model_validator` that a contested ruling must carry a
 catches it per comparison or per claim, logs to stderr, and moves on — the same
 reject-don't-repair posture as ingestion.
 
+That posture deliberately does not extend to the API call itself. `InvalidRulingError`
+and `InvalidClaimError` cover the model producing output that fails validation —
+a signal about the prompt, meant to be seen, not swallowed. A transient network
+error or rate limit mid-request is a different kind of failure with nothing to
+learn from, and losing already-completed, already-paid-for work to one blip in
+a 30-call run would be a real cost, not just an inconvenience. So both
+`cm/ingest.py` and `cm/verify.py` call `save_graph()` after every document or
+claim, not only once at the end of the run — a live API error on document 25
+still leaves documents 1 through 24 on disk. `save_graph()` itself writes to a
+temporary file and renames it into place, so a process killed mid-write can't
+leave `data/graph.json` holding truncated JSON either. Neither change touches
+what counts as a *valid* claim or ruling — only how much finished work survives
+an interruption. The same reasoning extends to `--offline` replay: a cache file
+that exists but isn't valid JSON (`json.JSONDecodeError`) is treated the same as
+one that doesn't exist at all — skip that item, log it, keep going — rather than
+crashing the run over a single corrupted file.
+
+Reading the graph has one more honesty check worth naming: `cm/verify.py`,
+`cm/query.py`, and `cm/conflicts.py` all warn to stderr, distinctly from their
+normal output, when the graph they loaded is empty. Without that, "no contested
+claims", "no matching entity found", and an all-zero verification summary are
+indistinguishable from "nothing has been ingested yet" — a missing `cm.ingest`
+step and a genuinely quiet corpus would otherwise look identical.
+
 ---
 
 ## Retrieval policy
@@ -182,7 +206,10 @@ that also happens to appear as a `subject_id` elsewhere — a cheap way to
 distinguish "this object looks like an entity" from "this object is a literal
 value" without a schema flag for it) using plain, case-insensitive word overlap
 after a small stopword list is stripped. The label with the most overlapping
-words becomes the seed entity; whatever query words are left over become a crude
+words becomes the seed entity, breaking ties by sorting the candidate labels
+first — without that, a genuine tie would be decided by Python's per-process
+string hash randomization, silently picking a different "winner" on different
+runs of the same query. Whatever query words are left over become a crude
 keyword filter — a shared four-character-prefix match against predicate words —
 applied only to the *first* hop. Later hops traverse outward from whatever
 entities the first hop reached, unfiltered. The asymmetry is deliberate: the

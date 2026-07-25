@@ -60,3 +60,39 @@ def test_load_corpus_reads_txt_files(tmp_path):
     corpus = load_corpus(tmp_path)
 
     assert corpus == {"doc_01.txt": "hello world", "doc_02.txt": "goodbye world"}
+
+
+def test_save_graph_writes_no_leftover_temp_file(tmp_path):
+    """save_graph writes via a temp file + rename for atomicity; after a
+    successful save, nothing but the final file should remain."""
+    graph = make_graph()
+    path = tmp_path / "graph.json"
+
+    save_graph(graph, path)
+
+    assert path.exists()
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_save_graph_overwrite_leaves_valid_json_on_success(tmp_path):
+    """A second save (simulating an incremental re-save after more claims
+    were appended) must fully replace the prior file, not corrupt it."""
+    path = tmp_path / "graph.json"
+
+    graph = MemoryGraph(CORPUS)
+    graph.append(
+        Claim(
+            subject_id="Acme Corp",
+            predicate="acquired",
+            object="Bellweather Ltd",
+            source_doc="doc_a.txt",
+            source_span="completed its purchase of Bellweather Ltd in March",
+            extracted_by="extractor",
+        )
+    )
+    save_graph(graph, path)
+    assert len(load_graph(CORPUS, path)) == 1
+
+    graph = make_graph()  # now has 2 claims
+    save_graph(graph, path)
+    assert len(load_graph(CORPUS, path)) == 2
