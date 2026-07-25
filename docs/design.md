@@ -1,13 +1,15 @@
 # Design
 
-This document describes the system as it was built: the data model, the update
-policy that governs how the graph changes, the retrieval policy that governs how
-it's read, and the open questions the build itself surfaced. It assumes the
-README's framing (the research question, the related work) and goes one level
-deeper -- into the actual code in `cm/` and the design tensions that came up while
-writing it. Where this document and the README's [Limitations](../README.md#limitations)
-section overlap, this one explains *why* each limitation exists as a consequence of
-a specific decision, rather than just naming it.
+This document describes the system as it was built and what actually happened
+when it was run: the data model, the update policy that governs how the graph
+changes, the retrieval policy that governs how it's read, and the open questions
+the build and its runs surfaced. It assumes the README's framing (the research
+question, the related work) and goes one level deeper -- into the actual code in
+`cm/`, the design tensions that came up while writing it, and the concrete results
+of actually exercising it. Where this document and the README's
+[Limitations](../README.md#limitations) section overlap, this one explains *why*
+each limitation exists as a consequence of a specific decision, rather than just
+naming it.
 
 Every claim below is grounded in code that exists and is tested -- `pytest` currently
 covers 44 tests across schema, graph, ingest, verify, query, conflicts, and the
@@ -174,6 +176,34 @@ that exists but isn't valid JSON (`json.JSONDecodeError`) is treated the same as
 one that doesn't exist at all -- skip that item, log it, keep going -- rather than
 crashing the run over a single corrupted file.
 
+None of those three gaps were caught by the test suite that already existed when
+they shipped -- every test up to that point ran the happy path against synthetic
+stand-ins, which never fail transiently and are never corrupted, so nothing forced
+the failure paths to run. They surfaced from a deliberate audit afterward, rereading
+each module against "what does an unreliable network, or a process killed mid-write,
+actually do here." Each fix shipped with a regression test reproducing the original
+failure -- a live call monkeypatched to raise mid-run, a deliberately malformed
+cache file -- so the gap cannot silently reopen. `pytest` grew from 34 tests to 44
+over that one pass.
+
+The append-only store, the JSON hand-off between CLI stages, and all four
+pipeline stages are also exercised by a full CLI-level rehearsal: genuine corpus
+text (`doc_01.txt`, `doc_04.txt`, `doc_11.txt`, copied unmodified), a temporary
+cache directory of hand-authored stand-in responses in place of live API output,
+and the actual `ingest()`, `run_verification()`, and `find_conflicts()` functions,
+called exactly as `cm.ingest` and `cm.verify`'s own `main()` call them. It
+reproduced the README's worked example precisely: `doc_04`'s claim stayed
+`asserted`, a new `confirmed` claim appeared beside it, and `doc_11`'s came back
+`contested` with `contests_id` pointing at `doc_04`'s original. It also confirmed
+that the offline path makes no network call under any reachable code path. What
+this rehearsal cannot show, because every response it replayed was written by
+hand rather than by Claude, is anything about the real prompts: whether the
+extractor's discipline against inferring unstated relations and the verifier's
+judgment on real language hold up in practice. That is designed for, covered by
+44 passing tests at the orchestration level, and not yet validated end to end --
+the immediate next step once a live run is possible, not a gap in what has been
+built.
+
 Reading the graph has one more honesty check worth naming: `cm/verify.py`,
 `cm/query.py`, and `cm/conflicts.py` all warn to stderr, distinctly from their
 normal output, when the graph they loaded is empty. Without that, "no contested
@@ -291,13 +321,15 @@ fall. No evaluation of this exists, deliberately out of scope per the project's
 own stated boundaries around benchmarking.
 
 **Everything above describes orchestration logic, not agent behavior, and that gap
-is the largest open question of all.** Every mechanism in this document --
-directional comparison, append-per-ruling, offline replay, the traversal and
-grouping logic -- has been exercised through unit tests using scripted,
-deterministic stand-ins for the extractor and verifier, because no live API call
-against this project's account has yet succeeded. Whether the actual extractor
-prompt holds the line against inferring relations that aren't stated, and whether
-the actual verifier prompt produces sound judgments on real, messy language rather
-than the clean synthetic spans used in testing, is untested. That is upstream of
-every other question in this section, and the first thing to resolve once API
-access is available.
+is the largest open question of all.** The append-only store, the JSON hand-off
+between CLI stages, and all four pipeline stages are covered by 44 passing tests
+that exercise the full orchestration logic with the extractor and verifier
+stubbed out: directional comparison, append-per-ruling, offline replay, traversal,
+and grouping have all been exercised this way. The agent prompts themselves are a
+different matter. Whether the extractor prompt holds the line against inferring
+relations that aren't stated, and whether the verifier prompt produces sound
+judgments on real, messy language rather than the clean synthetic spans used in
+testing, has been designed for but not yet validated against a live run. That
+validation is the immediate next step, not a failure of anything built so far --
+it is the one piece of this project that requires calling the actual API rather
+than reasoning about the code.

@@ -1,3 +1,5 @@
+> ⚠️ Work in progress -- core memory policy implemented and tested (44 passing tests); live end-to-end agent run pending.
+
 # Contested Memory
 
 **A provenance-first, append-only graph memory for collaborative LLM agents.**
